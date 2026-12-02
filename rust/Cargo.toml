@@ -1,0 +1,33 @@
+[package]
+name = "glassplay_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "glassplay_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow = "1.0"
+axum = "0.8"
+base64 = "0.22"
+bytes = "1.9"
+futures = "0.3"
+librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
+lru = "0.12"
+once_cell = "1.20"
+parking_lot = "0.12"
+regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "multipart"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.43", features = ["rt-multi-thread", "net", "fs", "sync", "time", "io-util", "macros"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tower-http = { version = "0.6", features = ["cors"] }
+urlencoding = "2.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
