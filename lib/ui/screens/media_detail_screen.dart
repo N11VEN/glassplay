@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/db/playback_db.dart';
 import '../../core/rust/rust_bridge.dart';
 import '../../core/services/jacred_service.dart';
+import '../../core/services/platform_service.dart';
 import '../../core/services/stremio_service.dart';
 import '../../core/theme/glass_theme.dart';
 import '../widgets/liquid_glass.dart';
@@ -605,6 +606,13 @@ class _MediaDetailScreenState extends State<MediaDetailScreen> {
         }
       }
 
+      if (!widget.isTv) {
+        await PlatformService.instance.requestNotificationPermission();
+      }
+      await PlatformService.instance.startTorrentService(
+        title: 'GlassPlay',
+        subtitle: displayTitle,
+      );
       final torrent = await RustBridge.instance.addMagnet(magnet);
       final videos = torrent.videoFiles;
       if (videos.isEmpty) {

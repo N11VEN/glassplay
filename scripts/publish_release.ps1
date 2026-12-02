@@ -15,7 +15,7 @@ Set-Content -Path pubspec.yaml -Value $pubspec -NoNewline
 flutter test
 if ($LASTEXITCODE -ne 0) { throw "flutter test failed" }
 
-flutter build apk --release --target-platform android-arm64
+flutter build apk --release --target-platform android-arm64 --split-debug-info=build/debug-info
 if ($LASTEXITCODE -ne 0) { throw "APK build failed" }
 
 git add -A

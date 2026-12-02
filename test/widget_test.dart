@@ -316,5 +316,20 @@ void main() {
     const s = AppSettings(autoCacheSizing: false);
     final s2 = AppSettings.fromJson(s.toJson());
     expect(s2.autoCacheSizing, false);
+
+    const item = CatalogItem(
+      id: 'tt15239678',
+      type: 'movie',
+      name: 'Дюна: Часть вторая',
+      poster: 'https://example.com/p.jpg',
+      releaseInfo: '2024',
+      imdbRating: '8.5',
+      genres: ['фантастика', 'боевик'],
+    );
+    final item2 = CatalogItem.fromJson(item.toJson());
+    expect(item2.id, item.id);
+    expect(item2.name, item.name);
+    expect(item2.yearInt, 2024);
+    expect(item2.genres, ['фантастика', 'боевик']);
   });
 }

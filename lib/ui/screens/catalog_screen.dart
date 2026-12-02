@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/stremio_service.dart';
 import '../../core/theme/glass_theme.dart';
@@ -55,10 +57,68 @@ class _CatalogScreenState extends State<CatalogScreen> {
   List<CatalogItem> _gridItems = const [];
   CatalogItem? _focusedItem;
 
+  static const _cacheKey = 'glassplay_catalog_cache_v1';
+
   @override
   void initState() {
     super.initState();
-    _loadDiscover();
+    _initCatalog();
+  }
+
+  Future<void> _initCatalog() async {
+    final hasCache = await _loadCachedDiscover();
+    await _loadDiscover(silent: hasCache);
+  }
+
+  Future<bool> _loadCachedDiscover() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_cacheKey);
+      if (raw == null || raw.isEmpty) return false;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      List<CatalogItem> decodeList(String key) {
+        final arr = data[key] as List<dynamic>? ?? const [];
+        return arr
+            .whereType<Map<String, dynamic>>()
+            .map(CatalogItem.fromJson)
+            .toList();
+      }
+
+      final pm = decodeList('popularMovies');
+      final ps = decodeList('popularSeries');
+      final pa = decodeList('popularAnime');
+      final nm = decodeList('newMovies');
+      if (pm.isEmpty && ps.isEmpty && nm.isEmpty) return false;
+      if (!mounted) return true;
+      setState(() {
+        _popularMovies = pm;
+        _popularSeries = ps;
+        _popularAnime = pa;
+        _newMovies = nm;
+        _loadingHome = false;
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _saveCachedDiscover() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _cacheKey,
+        jsonEncode({
+          'popularMovies':
+              _popularMovies.take(25).map((e) => e.toJson()).toList(),
+          'popularSeries':
+              _popularSeries.take(25).map((e) => e.toJson()).toList(),
+          'popularAnime':
+              _popularAnime.take(25).map((e) => e.toJson()).toList(),
+          'newMovies': _newMovies.take(25).map((e) => e.toJson()).toList(),
+        }),
+      );
+    } catch (_) {}
   }
 
   bool get _hasActiveFilters =>
@@ -89,11 +149,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
     return tmdb.isNotEmpty ? tmdb.first : enabled.first;
   }
 
-  Future<void> _loadDiscover() async {
-    setState(() {
-      _loadingHome = true;
-      _error = null;
-    });
+  Future<void> _loadDiscover({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loadingHome = true;
+        _error = null;
+      });
+    }
     try {
       final primary = _primaryCatalogAddon();
       if (primary == null) {
@@ -128,20 +190,26 @@ class _CatalogScreenState extends State<CatalogScreen> {
           Future.value(<CatalogItem>[]),
       ]);
       if (!mounted) return;
+      final fetchedEmpty =
+          res[0].isEmpty && res[1].isEmpty && res[2].isEmpty;
       setState(() {
-        _popularMovies = res[0];
-        _popularSeries = res[1];
-        _newMovies = res[2];
-        _popularAnime = res[3];
+        if (res[0].isNotEmpty) _popularMovies = res[0];
+        if (res[1].isNotEmpty) _popularSeries = res[1];
+        if (res[2].isNotEmpty) _newMovies = res[2];
+        if (res[3].isNotEmpty) _popularAnime = res[3];
         _loadingHome = false;
-        if (_popularMovies.isEmpty &&
+        if (fetchedEmpty &&
+            _popularMovies.isEmpty &&
             _popularSeries.isEmpty &&
             _newMovies.isEmpty) {
           _error = 'Не удалось загрузить каталог. Проверьте интернет.';
         }
       });
+      if (!fetchedEmpty) {
+        _saveCachedDiscover();
+      }
     } catch (e) {
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() {
           _loadingHome = false;
           _error = 'Ошибка каталога: $e';

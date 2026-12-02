@@ -100,6 +100,18 @@ class CatalogItem {
   double? get ratingDouble =>
       imdbRating != null ? double.tryParse(imdbRating!) : null;
 
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'type': type,
+        'name': name,
+        if (poster != null) 'poster': poster,
+        if (background != null) 'background': background,
+        if (releaseInfo != null) 'releaseInfo': releaseInfo,
+        if (imdbRating != null) 'imdbRating': imdbRating,
+        if (description != null) 'description': description,
+        if (genres.isNotEmpty) 'genres': genres,
+      };
+
   factory CatalogItem.fromJson(Map<String, dynamic> json) {
     return CatalogItem(
       id: json['id']?.toString() ?? '',

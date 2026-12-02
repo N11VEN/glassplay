@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../core/db/playback_db.dart';
 import '../../core/rust/rust_bridge.dart';
 import '../../core/rust/rust_models.dart';
 import '../../core/services/ota_update_service.dart';
 import '../../core/services/platform_service.dart';
+import '../../core/services/player_engine.dart';
 import '../../core/services/stremio_service.dart';
 import '../../core/theme/glass_theme.dart';
 import '../widgets/liquid_glass.dart';
@@ -40,6 +42,11 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _tabIndex = 0;
+  final Set<int> _visitedTabs = {0};
+  int? _httpPort;
+  String? _initError;
+  bool _hardwareIsTv = false;
+  bool _coreReady = false;
   List<TorrentInfo> _torrents = const [];
   List<PlaybackEntry> _history = const [];
   List<WatchlistEntry> _watchlist = const [];
@@ -54,12 +61,75 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _httpPort = widget.httpPort;
+    _initError = widget.initError;
+    _hardwareIsTv = widget.hardwareIsTv;
+    _coreReady = widget.httpPort != null || widget.initError != null;
     WidgetsBinding.instance.addObserver(this);
     _refresh();
     _startPolling();
     _checkInitialIntent();
     _intentSub = PlatformService.instance.intentUriStream.listen(_handleUri);
+    _bootCoreAsync();
     Future.delayed(const Duration(seconds: 3), _checkUpdatesSilently);
+  }
+
+  Future<void> _bootCoreAsync() async {
+    if (_coreReady) return;
+    try {
+      final caps = await PlatformService.instance.getDeviceCapabilities();
+      final isTv = caps?.isTv ?? await PlatformService.instance.isAndroidTv();
+      if (mounted) setState(() => _hardwareIsTv = isTv);
+
+      if (caps != null && widget.settings.settings.autoCacheSizing) {
+        final rec = computeRecommendedCache(caps);
+        if (rec.ramBufferMb != widget.settings.settings.ramBufferMb ||
+            rec.diskCacheLimitMb != widget.settings.settings.diskCacheLimitMb) {
+          await widget.settings.update(
+            widget.settings.settings.copyWith(
+              ramBufferMb: rec.ramBufferMb,
+              diskCacheLimitMb: rec.diskCacheLimitMb,
+            ),
+            syncRust: false,
+          );
+        }
+      }
+
+      final cacheDir = await getTemporaryDirectory();
+      final results = await Future.wait<dynamic>([
+        PlayerEngine.prepareShaders(),
+        RustBridge.instance.init(
+          '${cacheDir.path}/glassplay',
+          policy: widget.settings.settings.toCachePolicy(),
+        ),
+      ]);
+      final port = results[1] as int;
+      await RustBridge.instance
+          .torrServerConfigure(widget.settings.settings.torrServer);
+      if (!mounted) return;
+      setState(() {
+        _httpPort = port;
+        _coreReady = true;
+      });
+      _refresh();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _initError = e.toString();
+          _coreReady = true;
+        });
+      }
+    }
+  }
+
+  Future<void> _ensureTorrentForegroundService({String subtitle = 'Торрент-движок активен'}) async {
+    if (!_hardwareIsTv) {
+      await PlatformService.instance.requestNotificationPermission();
+    }
+    await PlatformService.instance.startTorrentService(
+      title: 'GlassPlay',
+      subtitle: subtitle,
+    );
   }
 
   Future<void> _checkUpdatesSilently() async {
@@ -116,8 +186,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final hist = await PlaybackDb.instance.getRecentHistory(limit: 12);
       final watch = await PlaybackDb.instance.getWatchlist(limit: 30);
       if (RustBridge.instance.httpPort != null) {
+        final hadTorrents = _torrents.isNotEmpty;
         final list = await RustBridge.instance.listTorrents();
         final stats = await RustBridge.instance.getCacheStats();
+        if (hadTorrents && list.isEmpty) {
+          PlatformService.instance.stopTorrentService();
+        }
         if (!mounted) return;
         setState(() {
           _history = hist;
@@ -158,6 +232,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (bytes != null && bytes.isNotEmpty) {
         setState(() => _busy = true);
         try {
+          await _ensureTorrentForegroundService();
           final info = await RustBridge.instance.addTorrentBytes(bytes);
           await _refresh();
           if (mounted) _openTorrentDetail(info);
@@ -173,6 +248,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (trimmed.isEmpty) return;
     setState(() => _busy = true);
     try {
+      await _ensureTorrentForegroundService();
       final info = await RustBridge.instance.addMagnet(trimmed);
       await _refresh();
       if (mounted) _openTorrentDetail(info);
@@ -197,6 +273,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final bytes = await File(path).readAsBytes();
     setState(() => _busy = true);
     try {
+      await _ensureTorrentForegroundService();
       final info = await RustBridge.instance.addTorrentBytes(bytes);
       await _refresh();
       if (mounted) _openTorrentDetail(info);
@@ -377,10 +454,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  void _selectTab(int idx) {
+    setState(() {
+      _tabIndex = idx;
+      _visitedTabs.add(idx);
+    });
+    if (idx == 2) _refreshTorrServer();
+  }
+
   @override
   Widget build(BuildContext context) {
     final mode = widget.settings.settings.glassMode;
-    final isTv = widget.settings.settings.resolveIsTv(context, widget.hardwareIsTv);
+    final isTv = widget.settings.settings.resolveIsTv(context, _hardwareIsTv);
 
     final pageView = IndexedStack(
       index: _tabIndex,
@@ -389,18 +474,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: CatalogScreen(
             settings: widget.settings,
             isTv: isTv,
-            onOpenSettings: () => setState(() => _tabIndex = 3),
+            onOpenSettings: () => _selectTab(3),
           ),
         ),
-        RepaintBoundary(child: _buildLibraryTab(mode, isTv)),
-        RepaintBoundary(child: _buildTorrServerTab(mode)),
-        RepaintBoundary(
-          child: SettingsScreen(
-            controller: widget.settings,
-            cacheStats: _cacheStats,
-            onCacheCleared: _refresh,
-          ),
-        ),
+        _visitedTabs.contains(1)
+            ? RepaintBoundary(child: _buildLibraryTab(mode, isTv))
+            : const SizedBox.shrink(),
+        _visitedTabs.contains(2)
+            ? RepaintBoundary(child: _buildTorrServerTab(mode))
+            : const SizedBox.shrink(),
+        _visitedTabs.contains(3)
+            ? RepaintBoundary(
+                child: SettingsScreen(
+                  controller: widget.settings,
+                  cacheStats: _cacheStats,
+                  onCacheCleared: _refresh,
+                ),
+              )
+            : const SizedBox.shrink(),
       ],
     );
 
@@ -432,31 +523,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           icon: Icons.explore_rounded,
                           label: 'Каталог',
                           selected: _tabIndex == 0,
-                          onTap: () => setState(() => _tabIndex = 0),
+                          onTap: () => _selectTab(0),
                         ),
                         const SizedBox(height: 10),
                         _TvRailItem(
                           icon: Icons.movie_filter_rounded,
                           label: 'Библиотека',
                           selected: _tabIndex == 1,
-                          onTap: () => setState(() => _tabIndex = 1),
+                          onTap: () => _selectTab(1),
                         ),
                         const SizedBox(height: 10),
                         _TvRailItem(
                           icon: Icons.dns_rounded,
                           label: 'TorrServer',
                           selected: _tabIndex == 2,
-                          onTap: () {
-                            setState(() => _tabIndex = 2);
-                            _refreshTorrServer();
-                          },
+                          onTap: () => _selectTab(2),
                         ),
                         const Spacer(),
                         _TvRailItem(
                           icon: Icons.tune_rounded,
                           label: 'Настройки',
                           selected: _tabIndex == 3,
-                          onTap: () => setState(() => _tabIndex = 3),
+                          onTap: () => _selectTab(3),
                         ),
                       ],
                     ),
@@ -500,31 +588,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             icon: Icons.explore_rounded,
                             label: 'Каталог',
                             selected: _tabIndex == 0,
-                            onTap: () => setState(() => _tabIndex = 0),
+                            onTap: () => _selectTab(0),
                           ),
                           const SizedBox(width: 2),
                           _NavPill(
                             icon: Icons.movie_filter_rounded,
                             label: 'Библиотека',
                             selected: _tabIndex == 1,
-                            onTap: () => setState(() => _tabIndex = 1),
+                            onTap: () => _selectTab(1),
                           ),
                           const SizedBox(width: 2),
                           _NavPill(
                             icon: Icons.dns_rounded,
                             label: 'TorrServer',
                             selected: _tabIndex == 2,
-                            onTap: () {
-                              setState(() => _tabIndex = 2);
-                              _refreshTorrServer();
-                            },
+                            onTap: () => _selectTab(2),
                           ),
                           const SizedBox(width: 2),
                           _NavPill(
                             icon: Icons.tune_rounded,
                             label: 'Настройки',
                             selected: _tabIndex == 3,
-                            onTap: () => setState(() => _tabIndex = 3),
+                            onTap: () => _selectTab(3),
                           ),
                         ],
                       ),
@@ -576,11 +661,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     backgroundColor: GlassColors.deepSurface,
                     title: const Text('Статус ядра'),
                     content: Text(
-                      widget.httpPort != null
-                          ? 'HTTP-стример: 127.0.0.1:${widget.httpPort}\n'
+                      _httpPort != null
+                          ? 'HTTP-стример: 127.0.0.1:$_httpPort\n'
                               'RAM-кэш: ${((_cacheStats?.ramUsedBytes ?? 0) / (1024 * 1024)).toStringAsFixed(1)} МБ\n'
                               'Диск-кэш: ${((_cacheStats?.diskCacheBytes ?? 0) / (1024 * 1024)).toStringAsFixed(1)} МБ'
-                          : 'Ошибка инициализации:\n${widget.initError ?? "неизвестно"}',
+                          : (_initError != null
+                              ? 'Ошибка инициализации:\n$_initError'
+                              : 'Запуск потокового ядра...'),
                     ),
                     actions: [
                       TextButton(
@@ -599,16 +686,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     height: 7,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: widget.httpPort != null
+                      color: _httpPort != null
                           ? GlassColors.emerald
-                          : GlassColors.coral,
+                          : (_initError != null
+                              ? GlassColors.coral
+                              : GlassColors.amber),
                     ),
                   ),
                   const SizedBox(width: 6),
                   Text(
                     _cacheStats != null
                         ? 'RAM ${(_cacheStats!.ramUsedBytes / (1024 * 1024)).toStringAsFixed(0)} МБ'
-                        : (widget.initError != null ? 'Ошибка ядра' : 'Старт...'),
+                        : (_initError != null ? 'Ошибка ядра' : 'Старт...'),
                     style: const TextStyle(
                         fontSize: 12, fontWeight: FontWeight.w600),
                   ),

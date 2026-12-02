@@ -1,0 +1,7 @@
+-keep class com.glassplay.** { *; }
+-keep class io.flutter.** { *; }
+-keep class com.alexmercerind.** { *; }
+-keep class dev.dart.** { *; }
+-keep class com.mr.flutter.** { *; }
+-dontwarn com.alexmercerind.**
+-dontwarn io.flutter.**
