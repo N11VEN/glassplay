@@ -1,5 +1,85 @@
 import 'package:flutter/services.dart';
 
+class DeviceCapabilities {
+  final int totalRamMb;
+  final int availRamMb;
+  final bool isLowRam;
+  final int totalStorageMb;
+  final int freeStorageMb;
+  final bool isTv;
+
+  const DeviceCapabilities({
+    required this.totalRamMb,
+    required this.availRamMb,
+    required this.isLowRam,
+    required this.totalStorageMb,
+    required this.freeStorageMb,
+    required this.isTv,
+  });
+}
+
+class DeviceCacheRecommendation {
+  final int ramBufferMb;
+  final int diskCacheLimitMb;
+  final String summary;
+
+  const DeviceCacheRecommendation({
+    required this.ramBufferMb,
+    required this.diskCacheLimitMb,
+    required this.summary,
+  });
+}
+
+DeviceCacheRecommendation computeRecommendedCache(DeviceCapabilities caps) {
+  int ram;
+  if (caps.isLowRam || caps.totalRamMb <= 2048) {
+    ram = 32;
+  } else if (caps.totalRamMb <= 3500) {
+    ram = 64;
+  } else if (caps.totalRamMb <= 5500) {
+    ram = caps.isTv ? 64 : 96;
+  } else if (caps.totalRamMb <= 7500) {
+    ram = 128;
+  } else if (caps.totalRamMb <= 10500) {
+    ram = 192;
+  } else {
+    ram = 256;
+  }
+
+  if (caps.availRamMb > 0) {
+    final safeMax = (caps.availRamMb ~/ 4).clamp(32, 512);
+    if (ram > safeMax) ram = safeMax;
+  }
+  ram = ram.clamp(32, 512);
+
+  int disk;
+  if (caps.freeStorageMb < 2048) {
+    disk = 512;
+  } else if (caps.freeStorageMb < 6144) {
+    disk = 1024;
+  } else if (caps.freeStorageMb < 16384) {
+    disk = 2048;
+  } else if (caps.freeStorageMb < 40960) {
+    disk = 4096;
+  } else if (caps.freeStorageMb < 102400) {
+    disk = 6144;
+  } else {
+    disk = 8192;
+  }
+  if (caps.isTv && caps.freeStorageMb < 8192 && disk > 1024) {
+    disk = 1024;
+  }
+
+  final ramGb = (caps.totalRamMb / 1024).toStringAsFixed(1);
+  final freeGb = (caps.freeStorageMb / 1024).toStringAsFixed(1);
+  final prefix = caps.isTv ? 'ТВ • ' : '';
+  return DeviceCacheRecommendation(
+    ramBufferMb: ram,
+    diskCacheLimitMb: disk,
+    summary: '${prefix}RAM $ramGb ГБ • свободно $freeGb ГБ',
+  );
+}
+
 class PlatformService {
   PlatformService._();
   static final PlatformService instance = PlatformService._();
@@ -126,5 +206,32 @@ class PlatformService {
       {'path': filePath},
     );
     return res ?? 'OK';
+  }
+
+  DeviceCapabilities? _cachedCapabilities;
+  DeviceCapabilities? get cachedCapabilities => _cachedCapabilities;
+
+  Future<DeviceCapabilities?> getDeviceCapabilities({
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh && _cachedCapabilities != null) {
+      return _cachedCapabilities;
+    }
+    try {
+      final res = await _method
+          .invokeMapMethod<String, dynamic>('getDeviceCapabilities');
+      if (res == null) return null;
+      _cachedCapabilities = DeviceCapabilities(
+        totalRamMb: (res['totalRamMb'] as num?)?.toInt() ?? 4096,
+        availRamMb: (res['availRamMb'] as num?)?.toInt() ?? 2048,
+        isLowRam: res['isLowRam'] as bool? ?? false,
+        totalStorageMb: (res['totalStorageMb'] as num?)?.toInt() ?? 32768,
+        freeStorageMb: (res['freeStorageMb'] as num?)?.toInt() ?? 8192,
+        isTv: res['isTv'] as bool? ?? false,
+      );
+      return _cachedCapabilities;
+    } catch (_) {
+      return null;
+    }
   }
 }

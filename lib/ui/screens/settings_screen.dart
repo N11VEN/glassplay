@@ -40,6 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _appVersionText = '...';
   String? _updateStatus;
   bool _updateBusy = false;
+  DeviceCapabilities? _caps;
 
   @override
   void initState() {
@@ -54,7 +55,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         TextEditingController(text: widget.controller.settings.jacRedApiKey);
     _updateRepoCtrl =
         TextEditingController(text: widget.controller.settings.updateRepo);
+    _caps = PlatformService.instance.cachedCapabilities;
     _loadAppVersion();
+    _loadCaps();
+  }
+
+  Future<void> _loadCaps() async {
+    final c = await PlatformService.instance.getDeviceCapabilities();
+    if (mounted && c != null) setState(() => _caps = c);
   }
 
   Future<void> _loadAppVersion() async {
@@ -291,13 +299,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 18),
 
         // Cache & UFS protection
-        _SectionTitle('Кэш и защита UFS 4.0'),
+        _SectionTitle('Кэш и защита памяти'),
         LiquidGlassContainer(
           mode: mode,
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Автоподбор по устройству'),
+                subtitle: Text(
+                  _caps != null
+                      ? '${computeRecommendedCache(_caps!).summary}\n'
+                          'Рекомендация: RAM ${computeRecommendedCache(_caps!).ramBufferMb} МБ • '
+                          'Диск ${(computeRecommendedCache(_caps!).diskCacheLimitMb / 1024).toStringAsFixed(1)} ГБ'
+                      : 'Подбирает RAM-буфер и дисковый кэш под железо',
+                  style: const TextStyle(fontSize: 12),
+                ),
+                value: s.autoCacheSizing,
+                activeThumbColor: GlassColors.cyanAccent,
+                onChanged: (v) async {
+                  if (!v) {
+                    await widget.controller
+                        .update(s.copyWith(autoCacheSizing: false));
+                    return;
+                  }
+                  final caps = await PlatformService.instance
+                      .getDeviceCapabilities(forceRefresh: true);
+                  if (caps != null) {
+                    if (mounted) setState(() => _caps = caps);
+                    final rec = computeRecommendedCache(caps);
+                    await widget.controller.update(
+                      s.copyWith(
+                        autoCacheSizing: true,
+                        ramBufferMb: rec.ramBufferMb,
+                        diskCacheLimitMb: rec.diskCacheLimitMb,
+                      ),
+                    );
+                  } else {
+                    await widget.controller
+                        .update(s.copyWith(autoCacheSizing: true));
+                  }
+                },
+              ),
               if (stats != null) ...[
                 Text(
                   'RAM: ${(stats.ramUsedBytes / (1024 * 1024)).toStringAsFixed(1)} / '
@@ -323,8 +368,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 divisions: 15,
                 value: s.ramBufferMb.toDouble().clamp(32, 512),
                 activeColor: GlassColors.cyanAccent,
-                onChanged: (v) => widget.controller
-                    .update(s.copyWith(ramBufferMb: v.round())),
+                onChanged: (v) => widget.controller.update(
+                  s.copyWith(
+                    autoCacheSizing: false,
+                    ramBufferMb: v.round(),
+                  ),
+                ),
               ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -344,8 +393,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 divisions: 31,
                 value: s.diskCacheLimitMb.toDouble().clamp(512, 16384),
                 activeColor: GlassColors.violetAccent,
-                onChanged: (v) => widget.controller
-                    .update(s.copyWith(diskCacheLimitMb: v.round())),
+                onChanged: (v) => widget.controller.update(
+                  s.copyWith(
+                    autoCacheSizing: false,
+                    diskCacheLimitMb: v.round(),
+                  ),
+                ),
               ),
               const SizedBox(height: 6),
               Align(

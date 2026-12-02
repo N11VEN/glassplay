@@ -17,8 +17,22 @@ Future<void> main() async {
 
   final settingsController = SettingsController();
   await settingsController.load();
+  final caps = await PlatformService.instance.getDeviceCapabilities();
+  if (caps != null && settingsController.settings.autoCacheSizing) {
+    final rec = computeRecommendedCache(caps);
+    if (rec.ramBufferMb != settingsController.settings.ramBufferMb ||
+        rec.diskCacheLimitMb != settingsController.settings.diskCacheLimitMb) {
+      await settingsController.update(
+        settingsController.settings.copyWith(
+          ramBufferMb: rec.ramBufferMb,
+          diskCacheLimitMb: rec.diskCacheLimitMb,
+        ),
+        syncRust: false,
+      );
+    }
+  }
   await PlayerEngine.prepareShaders();
-  final hardwareIsTv = await PlatformService.instance.isAndroidTv();
+  final hardwareIsTv = caps?.isTv ?? await PlatformService.instance.isAndroidTv();
 
   int? httpPort;
   String? initError;

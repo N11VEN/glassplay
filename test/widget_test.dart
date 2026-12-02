@@ -3,6 +3,7 @@ import 'package:glassplay/core/db/playback_db.dart';
 import 'package:glassplay/core/rust/rust_models.dart';
 import 'package:glassplay/core/services/jacred_service.dart';
 import 'package:glassplay/core/services/ota_update_service.dart';
+import 'package:glassplay/core/services/platform_service.dart';
 import 'package:glassplay/core/services/stremio_service.dart';
 import 'package:glassplay/core/services/subtitles_aniskip_service.dart';
 import 'package:glassplay/core/theme/glass_theme.dart';
@@ -273,5 +274,47 @@ void main() {
     final s2 = AppSettings.fromJson(s.toJson());
     expect(s2.autoCheckUpdates, false);
     expect(s2.updateRepo, 'user/repo');
+  });
+
+  test('computeRecommendedCache adapts to low-end TV, mid-range phone and flagship', () {
+    const lowTv = DeviceCapabilities(
+      totalRamMb: 2048,
+      availRamMb: 600,
+      isLowRam: true,
+      totalStorageMb: 8192,
+      freeStorageMb: 1500,
+      isTv: true,
+    );
+    final lowRec = computeRecommendedCache(lowTv);
+    expect(lowRec.ramBufferMb, 32);
+    expect(lowRec.diskCacheLimitMb, 512);
+
+    const midPhone = DeviceCapabilities(
+      totalRamMb: 6144,
+      availRamMb: 2400,
+      isLowRam: false,
+      totalStorageMb: 131072,
+      freeStorageMb: 25600,
+      isTv: false,
+    );
+    final midRec = computeRecommendedCache(midPhone);
+    expect(midRec.ramBufferMb, 128);
+    expect(midRec.diskCacheLimitMb, 4096);
+
+    const flagship = DeviceCapabilities(
+      totalRamMb: 12288,
+      availRamMb: 5500,
+      isLowRam: false,
+      totalStorageMb: 524288,
+      freeStorageMb: 184320,
+      isTv: false,
+    );
+    final flagRec = computeRecommendedCache(flagship);
+    expect(flagRec.ramBufferMb, 256);
+    expect(flagRec.diskCacheLimitMb, 8192);
+
+    const s = AppSettings(autoCacheSizing: false);
+    final s2 = AppSettings.fromJson(s.toJson());
+    expect(s2.autoCacheSizing, false);
   });
 }

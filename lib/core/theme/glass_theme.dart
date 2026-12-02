@@ -184,6 +184,7 @@ class AppSettings {
   final UiFormFactor uiFormFactor;
   final int ramBufferMb;
   final int diskCacheLimitMb;
+  final bool autoCacheSizing;
   final bool autoClearOnExit;
   final String hwdecMode;
   final bool nightModeDefault;
@@ -209,6 +210,7 @@ class AppSettings {
     this.uiFormFactor = UiFormFactor.auto,
     this.ramBufferMb = 128,
     this.diskCacheLimitMb = 4096,
+    this.autoCacheSizing = true,
     this.autoClearOnExit = false,
     this.hwdecMode = 'mediacodec-copy',
     this.nightModeDefault = false,
@@ -257,6 +259,7 @@ class AppSettings {
     UiFormFactor? uiFormFactor,
     int? ramBufferMb,
     int? diskCacheLimitMb,
+    bool? autoCacheSizing,
     bool? autoClearOnExit,
     String? hwdecMode,
     bool? nightModeDefault,
@@ -282,6 +285,7 @@ class AppSettings {
       uiFormFactor: uiFormFactor ?? this.uiFormFactor,
       ramBufferMb: ramBufferMb ?? this.ramBufferMb,
       diskCacheLimitMb: diskCacheLimitMb ?? this.diskCacheLimitMb,
+      autoCacheSizing: autoCacheSizing ?? this.autoCacheSizing,
       autoClearOnExit: autoClearOnExit ?? this.autoClearOnExit,
       hwdecMode: hwdecMode ?? this.hwdecMode,
       nightModeDefault: nightModeDefault ?? this.nightModeDefault,
@@ -310,6 +314,7 @@ class AppSettings {
         'ui_form_factor': uiFormFactor.name,
         'ram_buffer_mb': ramBufferMb,
         'disk_cache_limit_mb': diskCacheLimitMb,
+        'auto_cache_sizing': autoCacheSizing,
         'auto_clear_on_exit': autoClearOnExit,
         'hwdec_mode': hwdecMode,
         'night_mode_default': nightModeDefault,
@@ -350,6 +355,7 @@ class AppSettings {
       uiFormFactor: UiFormFactor.fromKey(json['ui_form_factor'] as String?),
       ramBufferMb: json['ram_buffer_mb'] as int? ?? 128,
       diskCacheLimitMb: json['disk_cache_limit_mb'] as int? ?? 4096,
+      autoCacheSizing: json['auto_cache_sizing'] as bool? ?? true,
       autoClearOnExit: json['auto_clear_on_exit'] as bool? ?? false,
       hwdecMode: json['hwdec_mode'] as String? ?? 'mediacodec-copy',
       nightModeDefault: json['night_mode_default'] as bool? ?? false,

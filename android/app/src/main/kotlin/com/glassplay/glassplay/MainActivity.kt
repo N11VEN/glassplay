@@ -1,6 +1,7 @@
 package com.glassplay.glassplay
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.UiModeManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,6 +9,7 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.StatFs
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
@@ -201,6 +203,33 @@ class MainActivity : FlutterActivity() {
                         val tvMode = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
                         val leanback = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
                         result.success(tvMode || leanback)
+                    }
+                    "getDeviceCapabilities" -> {
+                        val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+                        val mi = ActivityManager.MemoryInfo()
+                        am?.getMemoryInfo(mi)
+                        val totalRamMb = (mi.totalMem / (1024L * 1024L)).toInt()
+                        val availRamMb = (mi.availMem / (1024L * 1024L)).toInt()
+                        val isLowRam = am?.isLowRamDevice ?: false
+
+                        val stat = StatFs(cacheDir.absolutePath)
+                        val totalStorageMb = (stat.totalBytes / (1024L * 1024L)).toInt()
+                        val freeStorageMb = (stat.availableBytes / (1024L * 1024L)).toInt()
+
+                        val uiMode = getSystemService(UI_MODE_SERVICE) as? UiModeManager
+                        val tvMode = uiMode?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+                        val leanback = packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+                        result.success(
+                            mapOf(
+                                "totalRamMb" to totalRamMb,
+                                "availRamMb" to availRamMb,
+                                "isLowRam" to isLowRam,
+                                "totalStorageMb" to totalStorageMb,
+                                "freeStorageMb" to freeStorageMb,
+                                "isTv" to (tvMode || leanback)
+                            )
+                        )
                     }
                     "launchTorrServeApp" -> {
                         val launch = packageManager.getLaunchIntentForPackage("ru.yourok.torrserve")
