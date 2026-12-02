@@ -180,22 +180,33 @@ class OtaUpdateService {
     }
   }
 
-  Future<String> downloadApk(
-    OtaReleaseInfo release, {
-    void Function(int received, int total)? onProgress,
-  }) async {
-    final tmpDir = await getTemporaryDirectory();
-    final updatesDir = Directory('${tmpDir.path}/updates');
-    if (!await updatesDir.exists()) {
-      await updatesDir.create(recursive: true);
-    } else {
+  Future<int> cleanupDownloadedApks() async {
+    var freedBytes = 0;
+    try {
+      final tmpDir = await getTemporaryDirectory();
+      final updatesDir = Directory('${tmpDir.path}/updates');
+      if (!await updatesDir.exists()) return 0;
       await for (final entity in updatesDir.list()) {
         if (entity is File && entity.path.toLowerCase().endsWith('.apk')) {
           try {
+            freedBytes += await entity.length();
             await entity.delete();
           } catch (_) {}
         }
       }
+    } catch (_) {}
+    return freedBytes;
+  }
+
+  Future<String> downloadApk(
+    OtaReleaseInfo release, {
+    void Function(int received, int total)? onProgress,
+  }) async {
+    await cleanupDownloadedApks();
+    final tmpDir = await getTemporaryDirectory();
+    final updatesDir = Directory('${tmpDir.path}/updates');
+    if (!await updatesDir.exists()) {
+      await updatesDir.create(recursive: true);
     }
 
     final safeTag = release.tagName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');

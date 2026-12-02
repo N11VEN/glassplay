@@ -102,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           '${cacheDir.path}/glassplay',
           policy: widget.settings.settings.toCachePolicy(),
         ),
+        OtaUpdateService.instance.cleanupDownloadedApks(),
       ]);
       final port = results[1] as int;
       await RustBridge.instance
