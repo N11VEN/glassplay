@@ -30,6 +30,27 @@ class MainActivity : FlutterActivity() {
 
     private var intentEventSink: EventChannel.EventSink? = null
     private var initialIntentUri: String? = null
+    private var afrLockedModeId: Int = 0
+
+    private fun applyHighestRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val disp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        } ?: return
+        val cur = disp.mode
+        val best = disp.supportedModes
+            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+            .maxByOrNull { it.refreshRate }
+            ?: return
+        val lp = window.attributes
+        if (lp.preferredDisplayModeId != best.modeId) {
+            lp.preferredDisplayModeId = best.modeId
+            window.attributes = lp
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,7 +61,15 @@ class MainActivity : FlutterActivity() {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             window.attributes = lp
         }
+        applyHighestRefreshRate()
         initialIntentUri = intent?.dataString
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (afrLockedModeId == 0) {
+            applyHighestRefreshRate()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -187,8 +216,8 @@ class MainActivity : FlutterActivity() {
                         val fps = call.argument<Double>("fps") ?: 0.0
                         val lp = window.attributes
                         if (fps <= 0.0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-                            lp.preferredDisplayModeId = 0
-                            window.attributes = lp
+                            afrLockedModeId = 0
+                            applyHighestRefreshRate()
                             result.success(null)
                             return@setMethodCallHandler
                         }
@@ -220,6 +249,7 @@ class MainActivity : FlutterActivity() {
                                 bestMode = m
                             }
                         }
+                        afrLockedModeId = bestMode.modeId
                         lp.preferredDisplayModeId = bestMode.modeId
                         window.attributes = lp
                         result.success(bestMode.refreshRate.toDouble())

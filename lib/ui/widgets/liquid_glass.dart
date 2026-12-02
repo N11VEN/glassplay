@@ -28,7 +28,7 @@ class LiquidGlassShaderLoader {
   }
 }
 
-class LiquidGlassContainer extends StatefulWidget {
+class LiquidGlassContainer extends StatelessWidget {
   final Widget child;
   final GlassQualityMode mode;
   final double borderRadius;
@@ -55,52 +55,9 @@ class LiquidGlassContainer extends StatefulWidget {
   });
 
   @override
-  State<LiquidGlassContainer> createState() => _LiquidGlassContainerState();
-}
-
-class _LiquidGlassContainerState extends State<LiquidGlassContainer>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncAnim();
-  }
-
-  @override
-  void didUpdateWidget(covariant LiquidGlassContainer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.animated != widget.animated || oldWidget.mode != widget.mode) {
-      _syncAnim();
-    }
-  }
-
-  void _syncAnim() {
-    final shouldAnim = widget.animated &&
-        widget.mode == GlassQualityMode.full &&
-        LiquidGlassSurfaceStyle.activeTheme == AppDesignTheme.liquidGlass;
-    if (shouldAnim && _ctrl == null) {
-      _ctrl = AnimationController(
-        vsync: this,
-        duration: const Duration(seconds: 7),
-      )..repeat();
-    } else if (!shouldAnim && _ctrl != null) {
-      _ctrl?.dispose();
-      _ctrl = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl?.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final radius =
-        widget.customRadius ?? BorderRadius.circular(widget.borderRadius);
+        customRadius ?? BorderRadius.circular(borderRadius);
 
     if (LiquidGlassSurfaceStyle.activeTheme == AppDesignTheme.material3) {
       final scheme = Theme.of(context).colorScheme;
@@ -109,7 +66,7 @@ class _LiquidGlassContainerState extends State<LiquidGlassContainer>
         borderRadius: radius,
         elevation: 1,
         child: Container(
-          padding: widget.padding,
+          padding: padding,
           decoration: BoxDecoration(
             borderRadius: radius,
             border: Border.all(
@@ -117,18 +74,18 @@ class _LiquidGlassContainerState extends State<LiquidGlassContainer>
               width: 1,
             ),
           ),
-          child: widget.child,
+          child: child,
         ),
       );
     }
 
-    final effectiveTint = widget.tintColor ?? const Color(0x38131A26);
+    final effectiveTint = tintColor ?? const Color(0x48131A26);
 
-    if (widget.mode == GlassQualityMode.oled) {
+    if (mode == GlassQualityMode.oled) {
       return ClipRRect(
         borderRadius: radius,
         child: Container(
-          padding: widget.padding,
+          padding: padding,
           decoration: BoxDecoration(
             color: const Color(0xE00A0D13),
             borderRadius: radius,
@@ -137,78 +94,40 @@ class _LiquidGlassContainerState extends State<LiquidGlassContainer>
               width: 1,
             ),
           ),
-          child: widget.child,
+          child: child,
         ),
       );
     }
 
-    final program = widget.mode == GlassQualityMode.full
-        ? LiquidGlassShaderLoader.program
-        : null;
-
-    Widget surface = Container(
-      padding: widget.padding,
-      decoration: program == null
-          ? BoxDecoration(
-              borderRadius: radius,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withValues(alpha: 0.13),
-                  effectiveTint,
-                  Colors.white.withValues(alpha: 0.04),
-                ],
-              ),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.20),
-                width: 1,
-              ),
-            )
-          : null,
-      child: widget.child,
+    final surface = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.14),
+            effectiveTint,
+            Colors.white.withValues(alpha: 0.05),
+          ],
+        ),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.22),
+          width: 1,
+        ),
+      ),
+      child: child,
     );
 
-    if (program != null) {
-      if (_ctrl != null) {
-        surface = AnimatedBuilder(
-          animation: _ctrl!,
-          builder: (context, child) {
-            return CustomPaint(
-              painter: _LiquidGlassPainter(
-                program: program,
-                radius: widget.borderRadius,
-                tint: effectiveTint,
-                intensity: widget.intensity,
-                time: _ctrl!.value * math.pi * 2,
-              ),
-              child: child,
-            );
-          },
-          child: surface,
-        );
-      } else {
-        surface = CustomPaint(
-          painter: _LiquidGlassPainter(
-            program: program,
-            radius: widget.borderRadius,
-            tint: effectiveTint,
-            intensity: widget.intensity,
-            time: 0.0,
-          ),
-          child: surface,
-        );
-      }
-    }
-
-    if (!widget.useBlur) {
+    if (!useBlur || mode != GlassQualityMode.full) {
       return ClipRRect(
         borderRadius: radius,
         child: surface,
       );
     }
 
-    final sigma = widget.mode == GlassQualityMode.full ? widget.blurSigma : 10.0;
+    final sigma = math.min(blurSigma, 10.0);
     return ClipRRect(
       borderRadius: radius,
       child: BackdropFilter(
@@ -216,48 +135,6 @@ class _LiquidGlassContainerState extends State<LiquidGlassContainer>
         child: surface,
       ),
     );
-  }
-}
-
-class _LiquidGlassPainter extends CustomPainter {
-  final ui.FragmentProgram program;
-  final double radius;
-  final Color tint;
-  final double intensity;
-  final double time;
-
-  _LiquidGlassPainter({
-    required this.program,
-    required this.radius,
-    required this.tint,
-    required this.intensity,
-    required this.time,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final shader = program.fragmentShader();
-    shader.setFloat(0, size.width);
-    shader.setFloat(1, size.height);
-    shader.setFloat(2, radius);
-    shader.setFloat(3, time);
-    shader.setFloat(4, intensity);
-    shader.setFloat(5, tint.r);
-    shader.setFloat(6, tint.g);
-    shader.setFloat(7, tint.b);
-    shader.setFloat(8, tint.a);
-
-    final paint = Paint()..shader = shader;
-    canvas.drawRect(Offset.zero & size, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _LiquidGlassPainter oldDelegate) {
-    return oldDelegate.radius != radius ||
-        oldDelegate.tint != tint ||
-        oldDelegate.intensity != intensity ||
-        oldDelegate.time != time;
   }
 }
 
@@ -354,24 +231,7 @@ class StaggeredEntrance extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final delayMs = (index.clamp(0, 6) * 28);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: 220 + delayMs),
-      curve: Curves.easeOutCubic,
-      builder: (context, val, c) {
-        return Opacity(
-          opacity: val,
-          child: Transform.translate(
-            offset: Offset(0, (1.0 - val) * 10),
-            child: c,
-          ),
-        );
-      },
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
 class LiquidGlassPill extends StatelessWidget {
@@ -490,7 +350,7 @@ class _LiquidGlassIconButtonState extends State<LiquidGlassIconButton> {
   }
 }
 
-class AmbientGlassBackground extends StatefulWidget {
+class AmbientGlassBackground extends StatelessWidget {
   final Widget child;
   final GlassQualityMode mode;
 
@@ -501,118 +361,55 @@ class AmbientGlassBackground extends StatefulWidget {
   });
 
   @override
-  State<AmbientGlassBackground> createState() => _AmbientGlassBackgroundState();
-}
-
-class _AmbientGlassBackgroundState extends State<AmbientGlassBackground>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  AnimationController? _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _syncAnim();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      if (_ctrl != null && !_ctrl!.isAnimating) _ctrl!.repeat();
-    } else {
-      _ctrl?.stop();
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant AmbientGlassBackground oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.mode != widget.mode) {
-      _syncAnim();
-    }
-  }
-
-  void _syncAnim() {
-    final shouldAnim = widget.mode != GlassQualityMode.oled &&
-        LiquidGlassSurfaceStyle.activeTheme == AppDesignTheme.liquidGlass;
-    if (shouldAnim && _ctrl == null) {
-      _ctrl = AnimationController(
-        vsync: this,
-        duration: const Duration(seconds: 20),
-      )..repeat();
-    } else if (!shouldAnim && _ctrl != null) {
-      _ctrl?.dispose();
-      _ctrl = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _ctrl?.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     if (LiquidGlassSurfaceStyle.activeTheme == AppDesignTheme.material3) {
       return Container(
         color: Theme.of(context).scaffoldBackgroundColor,
-        child: widget.child,
+        child: child,
       );
     }
 
-    if (widget.mode == GlassQualityMode.oled || _ctrl == null) {
+    if (mode == GlassQualityMode.oled) {
       return Container(
         color: GlassColors.obsidian,
-        child: widget.child,
+        child: child,
       );
     }
 
     return Stack(
       children: [
-        Container(color: GlassColors.obsidian),
         RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: _ctrl!,
-            builder: (context, _) {
-              final t = _ctrl!.value * math.pi * 2;
-              final dx1 = math.sin(t) * 24;
-              final dy1 = math.cos(t * 0.8) * 18;
-              final dx2 = math.cos(t * 0.7) * 22;
-              final dy2 = math.sin(t * 1.1) * 20;
-              return Stack(
-                children: [
-                  Positioned(
-                    top: -110 + dy1,
-                    left: -70 + dx1,
-                    child: _AuroraOrb(
-                      size: 320,
-                      color: GlassColors.cyanAccent.withValues(alpha: 0.15),
-                    ),
-                  ),
-                  Positioned(
-                    top: 180 + dy2,
-                    right: -90 + dx2,
-                    child: _AuroraOrb(
-                      size: 300,
-                      color: GlassColors.violetAccent.withValues(alpha: 0.14),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: -100 - dy1,
-                    left: 40 - dx2,
-                    child: _AuroraOrb(
-                      size: 280,
-                      color: GlassColors.cobaltAccent.withValues(alpha: 0.13),
-                    ),
-                  ),
-                ],
-              );
-            },
+          child: Stack(
+            children: [
+              Container(color: GlassColors.obsidian),
+              Positioned(
+                top: -110,
+                left: -70,
+                child: _AuroraOrb(
+                  size: 320,
+                  color: GlassColors.cyanAccent.withValues(alpha: 0.14),
+                ),
+              ),
+              Positioned(
+                top: 180,
+                right: -90,
+                child: _AuroraOrb(
+                  size: 300,
+                  color: GlassColors.violetAccent.withValues(alpha: 0.13),
+                ),
+              ),
+              Positioned(
+                bottom: -100,
+                left: 40,
+                child: _AuroraOrb(
+                  size: 280,
+                  color: GlassColors.cobaltAccent.withValues(alpha: 0.12),
+                ),
+              ),
+            ],
           ),
         ),
-        widget.child,
+        child,
       ],
     );
   }
@@ -663,8 +460,8 @@ Future<T?> showLiquidGlassSheet<T>({
         child: LiquidGlassContainer(
           mode: mode,
           borderRadius: 28,
-          tintColor: const Color(0x88101622),
-          useBlur: true,
+          tintColor: const Color(0xEC0E1420),
+          useBlur: false,
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,

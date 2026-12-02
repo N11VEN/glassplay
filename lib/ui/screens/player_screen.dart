@@ -120,6 +120,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   Timer? _torrentPollTimer;
   Timer? _badgeTimer;
   Timer? _saveTimer;
+  DateTime _lastHudPositionPaint = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _lastSkipKey;
 
   final List<StreamSubscription<dynamic>> _subs = [];
 
@@ -166,9 +168,26 @@ class _PlayerScreenState extends State<PlayerScreen>
     final s = _engine.player.stream;
     _subs.addAll([
       s.position.listen((p) {
-        if (mounted && _scrubTarget == null) {
-          setState(() => _position = p);
-          _checkPrebufferAndAutoNext(p);
+        if (!mounted || _scrubTarget != null) return;
+        _position = p;
+        _checkPrebufferAndAutoNext(p);
+        final sec = p.inMilliseconds / 1000.0;
+        final activeAni = _aniSkipIntervals.where(
+          (iv) => sec >= iv.startSec && sec < iv.endSec,
+        );
+        final skipKey = activeAni.isNotEmpty
+            ? '${activeAni.first.type}:${activeAni.first.startSec}'
+            : ((!_introDismissed && p.inSeconds >= 3 && p.inSeconds <= 95)
+                ? 'fallback'
+                : null);
+        final now = DateTime.now();
+        final shouldRepaint = skipKey != _lastSkipKey ||
+            (_hudVisible &&
+                now.difference(_lastHudPositionPaint).inMilliseconds >= 250);
+        if (shouldRepaint) {
+          _lastSkipKey = skipKey;
+          if (_hudVisible) _lastHudPositionPaint = now;
+          setState(() {});
         }
       }),
       s.duration.listen((d) {
@@ -182,7 +201,9 @@ class _PlayerScreenState extends State<PlayerScreen>
         _tryApplySeriesPrefs(tracks.audio, tracks.subtitle);
       }),
       s.buffer.listen((b) {
-        if (mounted) setState(() => _buffer = b);
+        if (!mounted) return;
+        _buffer = b;
+        if (_hudVisible) setState(() {});
       }),
       s.playing.listen((p) {
         if (mounted) {

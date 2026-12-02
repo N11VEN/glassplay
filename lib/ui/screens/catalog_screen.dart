@@ -521,10 +521,15 @@ class _CatalogScreenState extends State<CatalogScreen> {
     return RefreshIndicator(
       color: GlassColors.cyanAccent,
       onRefresh: showGrid ? _applyQueryOrFilters : _loadDiscover,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
-        children: [
-          Row(
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
             children: [
               const Text(
                 'Каталог',
@@ -728,129 +733,159 @@ class _CatalogScreenState extends State<CatalogScreen> {
             ),
           ),
           const SizedBox(height: 18),
+                ],
+              ),
+            ),
+          ),
 
           if (showGrid) ...[
             if (_loadingFiltered)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(
-                  child:
-                      CircularProgressIndicator(color: GlassColors.cyanAccent),
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(
+                    child: CircularProgressIndicator(
+                        color: GlassColors.cyanAccent),
+                  ),
                 ),
               )
             else if (_gridItems.isEmpty)
-              LiquidGlassContainer(
-                mode: mode,
-                padding: const EdgeInsets.all(22),
-                child: const Text(
-                  'Ничего не найдено по выбранным фильтрам.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: GlassColors.textSecondary),
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: SliverToBoxAdapter(
+                  child: LiquidGlassContainer(
+                    mode: mode,
+                    padding: const EdgeInsets.all(22),
+                    child: const Text(
+                      'Ничего не найдено по выбранным фильтрам.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: GlassColors.textSecondary),
+                    ),
+                  ),
                 ),
               )
             else
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _gridItems.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: widget.isTv ? 5 : 3,
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 0.56,
-                ),
-                itemBuilder: (_, i) => StaggeredEntrance(
-                  index: i,
-                  child: _PosterCard(
-                    mode: mode,
-                    item: _gridItems[i],
-                    onTap: () => _openItem(_gridItems[i]),
-                    onFocus: (f) {
-                      if (f && mounted) setState(() => _focusedItem = _gridItems[i]);
-                    },
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+                sliver: SliverGrid(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: widget.isTv ? 5 : 3,
+                    mainAxisSpacing: 14,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 0.56,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (_, i) => _PosterCard(
+                      mode: mode,
+                      item: _gridItems[i],
+                      onTap: () => _openItem(_gridItems[i]),
+                      onFocus: (f) {
+                        if (f && mounted) {
+                          setState(() => _focusedItem = _gridItems[i]);
+                        }
+                      },
+                    ),
+                    childCount: _gridItems.length,
                   ),
                 ),
               ),
           ] else ...[
-            if (widget.isTv && (_focusedItem ?? _popularMovies.firstOrNull) != null) ...[
-              _TvHeroSpotlight(
-                mode: mode,
-                item: _focusedItem ?? _popularMovies.first,
-                onOpen: () => _openItem(_focusedItem ?? _popularMovies.first),
-              ),
-              const SizedBox(height: 22),
-            ],
-            if (_loadingHome)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 60),
-                child: Center(
-                  child:
-                      CircularProgressIndicator(color: GlassColors.cyanAccent),
-                ),
-              )
-            else if (_error != null)
-              LiquidGlassContainer(
-                mode: mode,
-                padding: const EdgeInsets.all(20),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+              sliver: SliverToBoxAdapter(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: GlassColors.coral)),
-                    const SizedBox(height: 12),
-                    LiquidGlassPill(
-                      mode: mode,
-                      onTap: _loadDiscover,
-                      child: const Text('Повторить'),
-                    ),
+                    if (widget.isTv &&
+                        (_focusedItem ?? _popularMovies.firstOrNull) != null) ...[
+                      _TvHeroSpotlight(
+                        mode: mode,
+                        item: _focusedItem ?? _popularMovies.first,
+                        onOpen: () =>
+                            _openItem(_focusedItem ?? _popularMovies.first),
+                      ),
+                      const SizedBox(height: 22),
+                    ],
+                    if (_loadingHome)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 60),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                              color: GlassColors.cyanAccent),
+                        ),
+                      )
+                    else if (_error != null)
+                      LiquidGlassContainer(
+                        mode: mode,
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          children: [
+                            Text(_error!,
+                                textAlign: TextAlign.center,
+                                style:
+                                    const TextStyle(color: GlassColors.coral)),
+                            const SizedBox(height: 12),
+                            LiquidGlassPill(
+                              mode: mode,
+                              onTap: _loadDiscover,
+                              child: const Text('Повторить'),
+                            ),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      if (_popularMovies.isNotEmpty) ...[
+                        _CatalogRow(
+                          title: 'Популярные фильмы',
+                          items: _popularMovies,
+                          mode: mode,
+                          isTv: widget.isTv,
+                          onTap: _openItem,
+                          onFocusItem: (it) =>
+                              setState(() => _focusedItem = it),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                      if (_popularSeries.isNotEmpty) ...[
+                        _CatalogRow(
+                          title: 'Популярные сериалы',
+                          items: _popularSeries,
+                          mode: mode,
+                          isTv: widget.isTv,
+                          onTap: _openItem,
+                          onFocusItem: (it) =>
+                              setState(() => _focusedItem = it),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                      if (_popularAnime.isNotEmpty) ...[
+                        _CatalogRow(
+                          title: 'Популярное аниме',
+                          items: _popularAnime,
+                          mode: mode,
+                          isTv: widget.isTv,
+                          onTap: _openItem,
+                          onFocusItem: (it) =>
+                              setState(() => _focusedItem = it),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                      if (_newMovies.isNotEmpty) ...[
+                        _CatalogRow(
+                          title: 'Новинки кино',
+                          items: _newMovies,
+                          mode: mode,
+                          isTv: widget.isTv,
+                          onTap: _openItem,
+                          onFocusItem: (it) =>
+                              setState(() => _focusedItem = it),
+                        ),
+                      ],
+                    ],
                   ],
                 ),
-              )
-            else ...[
-              if (_popularMovies.isNotEmpty) ...[
-                _CatalogRow(
-                  title: 'Популярные фильмы',
-                  items: _popularMovies,
-                  mode: mode,
-                  isTv: widget.isTv,
-                  onTap: _openItem,
-                  onFocusItem: (it) => setState(() => _focusedItem = it),
-                ),
-                const SizedBox(height: 20),
-              ],
-              if (_popularSeries.isNotEmpty) ...[
-                _CatalogRow(
-                  title: 'Популярные сериалы',
-                  items: _popularSeries,
-                  mode: mode,
-                  isTv: widget.isTv,
-                  onTap: _openItem,
-                  onFocusItem: (it) => setState(() => _focusedItem = it),
-                ),
-                const SizedBox(height: 20),
-              ],
-              if (_popularAnime.isNotEmpty) ...[
-                _CatalogRow(
-                  title: 'Популярное аниме',
-                  items: _popularAnime,
-                  mode: mode,
-                  isTv: widget.isTv,
-                  onTap: _openItem,
-                  onFocusItem: (it) => setState(() => _focusedItem = it),
-                ),
-                const SizedBox(height: 20),
-              ],
-              if (_newMovies.isNotEmpty) ...[
-                _CatalogRow(
-                  title: 'Новинки кино',
-                  items: _newMovies,
-                  mode: mode,
-                  isTv: widget.isTv,
-                  onTap: _openItem,
-                  onFocusItem: (it) => setState(() => _focusedItem = it),
-                ),
-              ],
-            ],
+              ),
+            ),
           ],
         ],
       ),
@@ -874,7 +909,6 @@ class _TvHeroSpotlight extends StatelessWidget {
     final img = item.background ?? item.poster;
     return LiquidGlassContainer(
       mode: mode,
-      animated: true,
       borderRadius: 24,
       padding: EdgeInsets.zero,
       child: SizedBox(
@@ -1042,16 +1076,13 @@ class _CatalogRow extends StatelessWidget {
             separatorBuilder: (_, _) => SizedBox(width: isTv ? 14 : 10),
             itemBuilder: (_, i) => SizedBox(
               width: isTv ? 136 : 118,
-              child: StaggeredEntrance(
-                index: i,
-                child: _PosterCard(
-                  mode: mode,
-                  item: items[i],
-                  onTap: () => onTap(items[i]),
-                  onFocus: (f) {
-                    if (f) onFocusItem?.call(items[i]);
-                  },
-                ),
+              child: _PosterCard(
+                mode: mode,
+                item: items[i],
+                onTap: () => onTap(items[i]),
+                onFocus: (f) {
+                  if (f) onFocusItem?.call(items[i]);
+                },
               ),
             ),
           ),
@@ -1098,7 +1129,9 @@ class _PosterCard extends StatelessWidget {
                         Image.network(
                           item.poster!,
                           fit: BoxFit.cover,
-                          cacheWidth: 320,
+                          cacheWidth: 260,
+                          gaplessPlayback: true,
+                          filterQuality: FilterQuality.low,
                           errorBuilder: (_, _, _) => const Center(
                             child: Icon(Icons.movie_outlined,
                                 color: GlassColors.textMuted),

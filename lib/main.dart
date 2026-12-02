@@ -11,11 +11,12 @@ import 'ui/widgets/liquid_glass.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  PaintingBinding.instance.imageCache.maximumSize = 150;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 80 << 20;
   MediaKit.ensureInitialized();
 
   final settingsController = SettingsController();
   await settingsController.load();
-  await LiquidGlassShaderLoader.load();
   await PlayerEngine.prepareShaders();
   final hardwareIsTv = await PlatformService.instance.isAndroidTv();
 

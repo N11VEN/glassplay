@@ -83,7 +83,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _startPolling() {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (_tabIndex == 1 || _torrents.isNotEmpty) {
+      if (_tabIndex == 1 || (_tabIndex == 3 && _torrents.isNotEmpty)) {
         _refresh();
       }
     });
@@ -94,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       Future.delayed(const Duration(milliseconds: 400), () {
         if (mounted) {
-          _refresh();
+          if (_tabIndex == 1) _refresh();
           _startPolling();
         }
       });
@@ -377,58 +377,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Widget _buildActivePage(GlassQualityMode mode, bool isTv) {
-    switch (_tabIndex) {
-      case 0:
-        return KeyedSubtree(
-          key: const ValueKey('tab_0'),
-          child: CatalogScreen(
-            settings: widget.settings,
-            isTv: isTv,
-            onOpenSettings: () => setState(() => _tabIndex = 3),
-          ),
-        );
-      case 1:
-        return KeyedSubtree(
-          key: const ValueKey('tab_1'),
-          child: _buildLibraryTab(mode, isTv),
-        );
-      case 2:
-        return KeyedSubtree(
-          key: const ValueKey('tab_2'),
-          child: _buildTorrServerTab(mode),
-        );
-      default:
-        return KeyedSubtree(
-          key: const ValueKey('tab_3'),
-          child: SettingsScreen(
-            controller: widget.settings,
-            cacheStats: _cacheStats,
-            onCacheCleared: _refresh,
-          ),
-        );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final mode = widget.settings.settings.glassMode;
     final isTv = widget.settings.settings.resolveIsTv(context, widget.hardwareIsTv);
 
-    final pageView = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 240),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, anim) {
-        return FadeTransition(
-          opacity: anim,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.985, end: 1.0).animate(anim),
-            child: child,
+    final pageView = IndexedStack(
+      index: _tabIndex,
+      children: [
+        RepaintBoundary(
+          child: CatalogScreen(
+            settings: widget.settings,
+            isTv: isTv,
+            onOpenSettings: () => setState(() => _tabIndex = 3),
           ),
-        );
-      },
-      child: _buildActivePage(mode, isTv),
+        ),
+        RepaintBoundary(child: _buildLibraryTab(mode, isTv)),
+        RepaintBoundary(child: _buildTorrServerTab(mode)),
+        RepaintBoundary(
+          child: SettingsScreen(
+            controller: widget.settings,
+            cacheStats: _cacheStats,
+            onCacheCleared: _refresh,
+          ),
+        ),
+      ],
     );
 
     if (isTv) {
@@ -443,10 +416,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   LiquidGlassContainer(
                     mode: mode,
                     borderRadius: 24,
-                    useBlur: true,
+                    useBlur: false,
                     padding: const EdgeInsets.symmetric(
                         vertical: 16, horizontal: 10),
-                    tintColor: const Color(0x700B1018),
+                    tintColor: const Color(0xE60B1018),
                     child: Column(
                       mainAxisSize: MainAxisSize.max,
                       children: [
@@ -516,10 +489,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     child: LiquidGlassContainer(
                       mode: mode,
                       borderRadius: 999,
-                      useBlur: true,
+                      useBlur: false,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 6),
-                      tintColor: const Color(0x700B1018),
+                      tintColor: const Color(0xE60B1018),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
